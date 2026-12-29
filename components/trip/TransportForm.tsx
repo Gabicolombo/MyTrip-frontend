@@ -21,7 +21,7 @@ function time24(hour: string, minute: string, ampm: string) {
   return `${String(h).padStart(2, '0')}:${minute.padStart(2, '0')}`;
 }
 
-function TransportTime({ label, value, onChange }: { label: string; value: string; onChange: (time: string) => void }) {
+export function TransportTime({ label, value, onChange }: { label: string; value: string; onChange: (time: string) => void }) {
   const { hour, minute, ampm } = timeParts(value);
   return (
     <TimeSelect label={label} hour={hour} minute={minute} ampm={ampm}

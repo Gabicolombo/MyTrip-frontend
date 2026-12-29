@@ -219,6 +219,7 @@ export default function TripDetailsPage() {
       
         {/*itinerary later*/}
         <DestinationTabs
+            tripId={trip.id}
             destinations={trip.destinations}
             activeTab={activeTab}
             canEdit={canEdit}

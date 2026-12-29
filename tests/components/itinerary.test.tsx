@@ -213,6 +213,7 @@ describe('DestinationTabs', () => {
         remaining.d1 = [];
         return json(true);
       }
+      if (url.includes('/hotels')) return json([]);
       return json(url.endsWith('/d2') ? remaining.d2 : remaining.d1);
     });
   }
@@ -220,7 +221,7 @@ describe('DestinationTabs', () => {
   it('loads the itinerary of the first destination and shows the map', async () => {
     const session = signIn();
     const fetchMock = api();
-    render(<DestinationTabs destinations={destinations} activeTab="" canEdit />);
+    render(<DestinationTabs tripId={7} destinations={destinations} activeTab="" canEdit />);
     expect(await screen.findByText('Colosseum')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Rome Itinerary/ })).toBeInTheDocument();
     expect(screen.getByText('Rome, Italy')).toBeInTheDocument();
@@ -233,18 +234,18 @@ describe('DestinationTabs', () => {
   it('loads another destination when the tab changes', async () => {
     signIn();
     const fetchMock = api();
-    const { rerender } = render(<DestinationTabs destinations={destinations} activeTab="Rome" canEdit />);
+    const { rerender } = render(<DestinationTabs tripId={7} destinations={destinations} activeTab="Rome" canEdit />);
     await screen.findByText('Colosseum');
-    rerender(<DestinationTabs destinations={destinations} activeTab="Paris" canEdit />);
+    rerender(<DestinationTabs tripId={7} destinations={destinations} activeTab="Paris" canEdit />);
     expect(await screen.findByText('Louvre')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Paris Itinerary/ })).toBeInTheDocument();
-    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('http://localhost:4000/trips/itinerary/d2');
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain('http://localhost:4000/trips/itinerary/d2');
   });
 
   it('hides the map while the destination has no places', async () => {
     signIn();
     api({ d1: [], d2: [] });
-    render(<DestinationTabs destinations={destinations} activeTab="" canEdit />);
+    render(<DestinationTabs tripId={7} destinations={destinations} activeTab="" canEdit />);
     expect(await screen.findByText('No places yet')).toBeInTheDocument();
     expect(screen.queryByTestId('map')).not.toBeInTheDocument();
   });
@@ -252,7 +253,7 @@ describe('DestinationTabs', () => {
   it('deletes a place after confirmation and reloads the list', async () => {
     signIn();
     const fetchMock = api();
-    render(<DestinationTabs destinations={destinations} activeTab="" canEdit />);
+    render(<DestinationTabs tripId={7} destinations={destinations} activeTab="" canEdit />);
     await userEvent.click(await screen.findByRole('button', { name: 'Delete Colosseum' }));
     expect(screen.getByText(/delete this itinerary item/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
@@ -265,7 +266,7 @@ describe('DestinationTabs', () => {
   it('keeps the place when deletion is cancelled', async () => {
     signIn();
     const fetchMock = api();
-    render(<DestinationTabs destinations={destinations} activeTab="" canEdit />);
+    render(<DestinationTabs tripId={7} destinations={destinations} activeTab="" canEdit />);
     await userEvent.click(await screen.findByRole('button', { name: 'Delete Colosseum' }));
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByText('Colosseum')).toBeInTheDocument();
@@ -275,7 +276,7 @@ describe('DestinationTabs', () => {
   it('opens the form to add and to edit a place', async () => {
     signIn();
     api();
-    render(<DestinationTabs destinations={destinations} activeTab="" canEdit />);
+    render(<DestinationTabs tripId={7} destinations={destinations} activeTab="" canEdit />);
     await userEvent.click(await screen.findByRole('button', { name: '+ Add' }));
     expect(screen.getByRole('heading', { name: 'Add place' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -289,13 +290,13 @@ describe('DestinationTabs', () => {
   it('does not let viewers open the add form', async () => {
     signIn();
     api();
-    render(<DestinationTabs destinations={destinations} activeTab="" canEdit={false} />);
+    render(<DestinationTabs tripId={7} destinations={destinations} activeTab="" canEdit={false} />);
     expect(await screen.findByRole('button', { name: '+ Add' })).toBeDisabled();
   });
 
   it('renders nothing for a trip without destinations', () => {
     mockFetch(() => json([]));
-    const { container } = render(<DestinationTabs destinations={[]} activeTab="" canEdit />);
+    const { container } = render(<DestinationTabs tripId={7} destinations={[]} activeTab="" canEdit />);
     expect(container).toBeEmptyDOMElement();
   });
 });
