@@ -4,6 +4,7 @@ import { useMap } from 'react-leaflet';
 import { useEffect } from 'react';
 import L from 'leaflet';
 import { Itinerary } from './ItineraryPanel';
+import type { Hotel } from '@/lib/hotel';
 
 const categoryIcons: Record<string, string> = {
   Museum: '🏛️',
@@ -51,12 +52,31 @@ const customIcon = (activity: string, color: string) =>
     popupAnchor: [0, -36],
   });
 
+const hotelIcon = L.divIcon({
+  className: '',
+  html: `<div style="
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 3px solid white;
+    background: #7E22CE;
+    border-radius: 10px;
+    font-size: 20px;
+    box-shadow: 0 2px 6px #0005;
+  ">🛏️</div>`,
+  iconSize: [40, 40],
+  iconAnchor: [20, 40],
+  popupAnchor: [0, -40],
+});
 
-function MapUpdater({ places, selectedPlaceId }: { places: Itinerary[]; selectedPlaceId?: string | null }) {
+
+function MapUpdater({ places, hotels, selectedPlaceId }: { places: Itinerary[]; hotels: Hotel[]; selectedPlaceId?: string | null }) {
   const map = useMap();
 
   useEffect(() => {
-    if (places.length === 0) return;
+    if (places.length === 0 && hotels.length === 0) return;
     if (selectedPlaceId) {
       const selected = places.find(p => p.id === selectedPlaceId);
       if (selected) {
@@ -64,9 +84,9 @@ function MapUpdater({ places, selectedPlaceId }: { places: Itinerary[]; selected
         return;
       }
     }
-    const bounds = places.map((p: Itinerary) => [p.latitude, p.longitude] as [number, number]);
+    const bounds = [...places, ...hotels].map(p => [p.latitude, p.longitude] as [number, number]);
     map.fitBounds(bounds, { padding: [40, 40], animate: true });
-  }, [map, places, selectedPlaceId]);
+  }, [map, places, hotels, selectedPlaceId]);
 
   useEffect(() => {
     const observer = new ResizeObserver(() => {
@@ -79,7 +99,7 @@ function MapUpdater({ places, selectedPlaceId }: { places: Itinerary[]; selected
   return null;
 }
 
-export default function MapDisplay({ places, selectedPlaceId }: { places: Itinerary[]; selectedPlaceId?: string | null }) {
+export default function MapDisplay({ places, hotels, selectedPlaceId }: { places: Itinerary[]; hotels: Hotel[]; selectedPlaceId?: string | null }) {
   const points = places.map( p => ({
     lat: p.latitude,
     lng: p.longitude,
@@ -103,10 +123,15 @@ export default function MapDisplay({ places, selectedPlaceId }: { places: Itiner
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution="&copy; OpenStreetMap contributors"
       />
-      <MapUpdater places={places} selectedPlaceId={selectedPlaceId} />
+      <MapUpdater places={places} hotels={hotels} selectedPlaceId={selectedPlaceId} />
       {points.map((p, idx) => (
         <Marker key={idx} position={[p.lat, p.lng]} icon={customIcon(p.icon, getDayColor(p.day))}>
           <Popup>{p.name}</Popup>
+        </Marker>
+      ))}
+      {hotels.map(hotel => (
+        <Marker key={hotel.id} position={[hotel.latitude, hotel.longitude]} icon={hotelIcon}>
+          <Popup>{hotel.name}</Popup>
         </Marker>
       ))}
     </MapContainer>

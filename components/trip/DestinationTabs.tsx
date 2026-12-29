@@ -5,6 +5,9 @@ import { TRIP_API_URL } from '@/lib/trip';
 import { useState, useEffect, useRef } from 'react';
 import ItineraryPanel from './ItineraryPanel';
 import AddItinerary from './AddItinerary';
+import HotelPanel from './HotelPanel';
+import HotelForm from './HotelForm';
+import type { Hotel } from '@/lib/hotel';
 import ConfirmModal from '../common/confirmModal';
 import dynamic from 'next/dynamic';
 
@@ -21,6 +24,7 @@ interface Destination {
 }
 
 interface DestinationTabsProps {
+  tripId: number;
   destinations: Destination[];
   activeTab: string;
   canEdit: boolean;
@@ -40,7 +44,10 @@ interface Itinerary {
   currency?: string | null;
 }
 
-export default function DestinationTabs({ destinations, activeTab, canEdit }: DestinationTabsProps) {
+// Stable reference, so the map does not refit on every render.
+const NO_HOTELS: Hotel[] = [];
+
+export default function DestinationTabs({ tripId, destinations, activeTab, canEdit }: DestinationTabsProps) {
   const [editingItinerary, setEditingItinerary] = useState<Itinerary | null>(null);  
   const [selectedPlace, setSelectedPlace] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -49,6 +56,11 @@ export default function DestinationTabs({ destinations, activeTab, canEdit }: De
   const [itinerary, setItinerary] = useState<Itinerary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [loadedStays, setLoadedStays] = useState<{ destinationId: string; hotels: Hotel[]; error: string | null } | null>(null);
+  const [staysVersion, setStaysVersion] = useState(0);
+  const [hotelForm, setHotelForm] = useState<{ hotel?: Hotel } | null>(null);
+  const [deletingHotel, setDeletingHotel] = useState<Hotel | null>(null);
 
   let activeDestination = destinations.find(dest => dest.city === activeTab);
   activeDestination ??= destinations[0];
@@ -94,14 +106,62 @@ export default function DestinationTabs({ destinations, activeTab, canEdit }: De
     fetchItinerary();
   }, [activeDestination?.id]);
 
+  const destinationId = activeDestination?.id;
+  // Ignore stays that belong to the previously selected destination.
+  const stays = loadedStays?.destinationId === destinationId ? loadedStays : null;
+  const hotels = stays?.hotels ?? NO_HOTELS;
+
+  useEffect(() => {
+    if (!destinationId) return;
+    let cancelled = false;
+    async function fetchHotels(destinationId: string) {
+      try {
+        const res = await fetch(`${TRIP_API_URL}/trips/${tripId}/hotels?tripDestinationId=${destinationId}`, {
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+        });
+        if (!res.ok) throw new Error('Unable to load stays.');
+        const data: Hotel[] = await res.json();
+        if (!cancelled) setLoadedStays({ destinationId, hotels: data, error: null });
+      } catch {
+        if (!cancelled) setLoadedStays({ destinationId, hotels: NO_HOTELS, error: 'Unable to load stays.' });
+      }
+    }
+    void fetchHotels(destinationId);
+    return () => { cancelled = true; };
+  }, [tripId, destinationId, staysVersion]);
+
+  async function deleteHotel(hotel: Hotel) {
+    try {
+      const res = await fetch(`${TRIP_API_URL}/trips/${tripId}/hotels/${hotel.id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+      });
+      if (!res.ok) throw new Error('Unable to delete stay.');
+      setStaysVersion(version => version + 1);
+    } catch {
+      setLoadedStays(current => current && { ...current, error: 'Unable to delete stay. Please try again.' });
+    }
+  }
+
   if (!activeDestination && destinations.length === 0) {
     return null;
   }
 
   return (
-    <div className={`grid min-w-0 grid-cols-1 gap-4 items-start ${itinerary.length > 0 ? 'md:grid-cols-2' : ''}`}>
-      {/**itinerary */}
+    <div className={`grid min-w-0 grid-cols-1 gap-4 items-start ${itinerary.length > 0 || hotels.length > 0 ? 'md:grid-cols-2' : ''}`}>
+      <div className="grid min-w-0 gap-4">
+      <HotelPanel
+        city={activeDestination.city}
+        hotels={hotels}
+        loading={!stays}
+        error={stays?.error ?? null}
+        canEdit={canEdit}
+        onAdd={() => setHotelForm({})}
+        onEdit={hotel => setHotelForm({ hotel })}
+        onDelete={setDeletingHotel}
+      />
 
+      {/**itinerary */}
       <ItineraryPanel
         canEdit={canEdit}
         city={activeDestination.city}
@@ -121,6 +181,26 @@ export default function DestinationTabs({ destinations, activeTab, canEdit }: De
           setDeletingPlace(place);
         }}
       />
+
+      </div>
+
+      {hotelForm && (
+        <HotelForm
+          tripId={tripId}
+          destination={activeDestination}
+          hotel={hotelForm.hotel}
+          onClose={() => setHotelForm(null)}
+          onSuccess={() => setStaysVersion(version => version + 1)}
+        />
+      )}
+      {deletingHotel && (
+        <ConfirmModal
+          title="Confirm Deletion"
+          message="Are you sure you want to delete this stay? This action cannot be undone."
+          onConfirm={() => { void deleteHotel(deletingHotel); setDeletingHotel(null); }}
+          onCancel={() => setDeletingHotel(null)}
+        />
+      )}
 
       {confirmModalOpen && (
         <ConfirmModal
@@ -156,7 +236,7 @@ export default function DestinationTabs({ destinations, activeTab, canEdit }: De
       )}
 
       {/**map */}
-      {itinerary.length > 0 && (
+      {(itinerary.length > 0 || hotels.length > 0) && (
       <div className='relative z-0 min-w-0 bg-white rounded-2xl shadow-sm overflow-hidden md:sticky md:top-6'>
         <div className="flex items-center gap-2 px-5 py-4 border-b border-gray-100">
           <div className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_0_3px_#D1FAE5]" />
@@ -170,6 +250,7 @@ export default function DestinationTabs({ destinations, activeTab, canEdit }: De
           <span className='text-sm'>Map coming soon</span> */}
           <MapDisplay 
             places={itinerary} 
+            hotels={hotels}
             selectedPlaceId={selectedPlace} 
           />
         </div>
